@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>圖文雙語字卡選擇遊戲 | Bilingual Flashcards</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif; background: #faf8f6; color: #2d2a2e; display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 1.5rem; }
+    .game-card { background: #fff; border: 1px solid #eae3e4; border-radius: 24px; box-shadow: 0 12px 30px rgba(200, 109, 122, 0.12); max-width: 480px; width: 100%; padding: 1.8rem; text-align: center; }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; font-size: 0.9rem; color: #6e6870; margin-bottom: 1rem; }
+    .badge { background: #f3e6e8; color: #c86d7a; padding: 0.3rem 0.85rem; border-radius: 20px; font-weight: 700; }
+    .mode-btn { background: #2d2a2e; color: #fff; border: none; border-radius: 20px; padding: 0.45rem 1rem; font-size: 0.85rem; font-weight: 600; cursor: pointer; margin-bottom: 1.2rem; transition: 0.2s; }
+    .mode-btn:hover { background: #c86d7a; }
+    .word-box { background: linear-gradient(135deg, #fffafb, #f3e6e8); border: 1px solid #f0dce0; border-radius: 20px; padding: 1.6rem 1rem; margin-bottom: 1.3rem; }
+    .pic-icon { font-size: 4.2rem; line-height: 1.1; margin-bottom: 0.6rem; filter: drop-shadow(0 6px 10px rgba(0,0,0,0.08)); }
+    .word-title { font-size: 1.9rem; font-weight: 800; color: #2d2a2e; margin-bottom: 0.5rem; }
+    .speak-btn { background: #fff; border: 1px solid #e2c6cb; color: #c86d7a; padding: 0.35rem 0.95rem; border-radius: 20px; font-size: 0.85rem; cursor: pointer; font-weight: 600; }
+    .options { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 1.2rem; }
+    .opt-btn { background: #fff; border: 2px solid #eae3e4; border-radius: 14px; padding: 0.85rem 0.5rem; font-size: 0.98rem; font-weight: 600; color: #2d2a2e; cursor: pointer; transition: 0.15s; }
+    .opt-btn:hover:not(:disabled) { border-color: #c86d7a; background: #fffafb; }
+    .opt-btn.correct { background: #e6f4ea; border-color: #34a853; color: #1e7e34; }
+    .opt-btn.wrong { background: #fce8e6; border-color: #ea4335; color: #c5221f; }
+    .next-btn { background: #c86d7a; color: #fff; border: none; border-radius: 12px; padding: 0.85rem; font-size: 1rem; font-weight: 700; width: 100%; cursor: pointer; display: none; }
+    .home-link { display: inline-block; margin-top: 1.1rem; font-size: 0.85rem; color: #888; text-decoration: none; }
+  </style>
+</head>
+<body>
+    <div class="game-card">
+    <div class="top-bar">
+      <span class="badge" id="progress">第 1 / 8 題</span>
+      <span id="scoreText">得分：0</span>
+    </div>
+
+    <button type="button" class="mode-btn" id="modeBtn" onclick="toggleMode()">🔄 模式：看英文 ➔ 選中文</button>
+
+    <div class="word-box">
+      <div class="pic-icon" id="picDisplay">🎨</div>
+      <div class="word-title" id="wordDisplay">Palette</div>
+      <button type="button" class="speak-btn" onclick="speakWord()">🔊 聆聽英文發音</button>
+    </div>
+
+    <div class="options" id="optionsBox"></div>
+    <button type="button" class="next-btn" id="nextBtn" onclick="nextQuestion()">下一題 →</button>
+    <a href="index.html" class="home-link">← 返回主畫面</a>
+  </div>
+
+  <script>
+        var quizData = [
+      { pic: "🎨", en: "Palette", zh: "調色盤" },
+      { pic: "💻", en: "Laptop", zh: "筆記型電腦" },
+      { pic: "🚀", en: "Rocket", zh: "火箭" },
+      { pic: "📷", en: "Camera", zh: "照相機" },
+      { pic: "🧩", en: "Puzzle", zh: "拼圖" },
+      { pic: "💡", en: "Idea", zh: "靈感、點子" },
+      { pic: "🏆", en: "Trophy", zh: "獎盃" },
+      { pic: "🌈", en: "Rainbow", zh: "彩虹" },
+      { pic: "🧭", en: "Compass", zh: "指南針" },
+      { pic: "🎧", en: "Headphones", zh: "耳機" },
+      { pic: "⏰", en: "Alarm Clock", zh: "鬧鐘" },
+      { pic: "📚", en: "Bookshelf", zh: "書架" },
+      { pic: "🌵", en: "Cactus", zh: "仙人掌" },
+      { pic: "🦋", en: "Butterfly", zh: "蝴蝶" },
+      { pic: "🍉", en: "Watermelon", zh: "西瓜" },
+      { pic: "✈️", en: "Airplane", zh: "飛機" },
+      { pic: "🎸", en: "Guitar", zh: "吉他" },
+      { pic: "🔑", en: "Key", zh: "鑰匙" },
+      { pic: "🔭", en: "Telescope", zh: "望遠鏡" },
+      { pic: "🎁", en: "Gift", zh: "禮物" },
+      { pic: "🦁", en: "Lion", zh: "獅子" },
+      { pic: "🐧", en: "Penguin", zh: "企鵝" },
+      { pic: "🐬", en: "Dolphin", zh: "海豚" },
+      { pic: "🐢", en: "Turtle", zh: "烏龜" },
+      { pic: "🦉", en: "Owl", zh: "貓頭鷹" },
+{ pic: "🍓", en: "Strawberry", zh: "草莓" },
+      { pic: "🥑", en: "Avocado", zh: "酪梨" },
+      { pic: "🥐", en: "Croissant", zh: "可頌麵包" },
+      { pic: "🍕", en: "Pizza", zh: "披薩" },
+      { pic: "🍦", en: "Ice Cream", zh: "冰淇淋" },
+      { pic: "🌻", en: "Sunflower", zh: "向日葵" },
+      { pic: "🌋", en: "Volcano", zh: "火山" },
+      { pic: "🏝️", en: "Island", zh: "島嶼" },
+      { pic: "⛄", en: "Snowman", zh: "雪人" },
+      { pic: "⚡", en: "Lightning", zh: "閃電" },
+      { pic: "🚲", en: "Bicycle", zh: "腳踏車" },
+      { pic: "🚁", en: "Helicopter", zh: "直升機" },
+      { pic: "🚢", en: "Cruise Ship", zh: "郵輪" },
+      { pic: "🚂", en: "Train", zh: "火車" },
+      { pic: "⛺", en: "Tent", zh: "帳篷" },
+      { pic: "☂️", en: "Umbrella", zh: "雨傘" },
+      { pic: "🎒", en: "Backpack", zh: "後背包" },
+      { pic: "🕶️", en: "Sunglasses", zh: "太陽眼鏡" },
+      { pic: "🎈", en: "Balloon", zh: "氣球" },
+      { pic: "💎", en: "Diamond", zh: "鑽石" },
+      { pic: "🎻", en: "Violin", zh: "小提琴" },
+      { pic: "🏀", en: "Basketball", zh: "籃球" },
+      { pic: "🧲", en: "Magnet", zh: "磁鐵" },
+      { pic: "🔬", en: "Microscope", zh: "顯微鏡" },
+      { pic: "🌍", en: "Earth", zh: "地球" }
+    ];
+     var current = 0;
+    var score = 0;
+    var mode = "en2zh";
+
+    function toggleMode() {
+      mode = (mode === "en2zh") ? "zh2en" : "en2zh";
+      document.getElementById("modeBtn").textContent = (mode === "en2zh") ? "🔄 模式：看英文 ➔ 選中文" : "🔄 模式：看中文 ➔ 選英文";
+      current = 0;
+      score = 0;
+      document.getElementById("scoreText").textContent = "得分：0";
+      loadQuestion();
+    }
+
+    function loadQuestion() {
+      var q = quizData[current];
+      document.getElementById("progress").textContent = "第 " + (current + 1) + " / " + quizData.length + " 題";
+      document.getElementById("picDisplay").textContent = q.pic;
+      document.getElementById("wordDisplay").textContent = (mode === "en2zh") ? q.en : q.zh;
+      document.getElementById("nextBtn").style.display = "none";
+
+      var correctAns = (mode === "en2zh") ? q.zh : q.en;
+      var pool = quizData.map(function(item) { return (mode === "en2zh") ? item.zh : item.en; });
+      var distractors = pool.filter(function(ans) { return ans !== correctAns; }).sort(function() { return 0.5 - Math.random(); }).slice(0, 3);
+      var opts = [correctAns].concat(distractors).sort(function() { return 0.5 - Math.random(); });
+
+      var box = document.getElementById("optionsBox");
+      box.innerHTML = "";
+      opts.forEach(function(opt) {
+        var btn = document.createElement("button");
+        btn.className = "opt-btn";
+        btn.textContent = opt;
+        btn.onclick = function() { checkAnswer(btn, opt, correctAns); };
+        box.appendChild(btn);
+      });
+    }
+
+    function checkAnswer(selectedBtn, chosen, correct) {
+      document.querySelectorAll(".opt-btn").forEach(function(b) {
+        b.disabled = true;
+        if (b.textContent === correct) b.classList.add("correct");
+      });
+      if (chosen === correct) {
+        score += 10;
+        document.getElementById("scoreText").textContent = "得分：" + score;
+      } else {
+        selectedBtn.classList.add("wrong");
+      }
+      document.getElementById("nextBtn").style.display = "block";
+      document.getElementById("nextBtn").textContent = (current === quizData.length - 1) ? "重新開始 ↻" : "下一題 →";
+    }
+
+    function nextQuestion() {
+      current = (current + 1) % quizData.length;
+      if (current === 0) {
+        score = 0;
+        document.getElementById("scoreText").textContent = "得分：0";
+      }
+      loadQuestion();
+    }
+
+    function speakWord() {
+      if ('speechSynthesis' in window) {
+        var msg = new SpeechSynthesisUtterance(quizData[current].en);
+        msg.lang = 'en-US';
+        window.speechSynthesis.speak(msg);
+      }
+    }
+
+    loadQuestion();
+  </script>
+</body>
+</html>
