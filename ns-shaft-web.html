@@ -123,6 +123,7 @@
         .shake-active {
             animation: screenShake 0.24s ease-in-out;
         }
+
     </style>
 </head>
 <body class="flex items-center justify-center p-2 sm:p-3">
@@ -143,6 +144,13 @@
                     <span class="text-xs text-amber-300/80">最高</span>
                     <span id="bestText" class="retro-mono text-xs sm:text-sm text-amber-300">B001F</span>
                 </div>
+                 
+                <div class="flex items-baseline gap-1 bg-[#161b22] px-2 py-1 rounded-lg border border-[#30363d]">
+                    <span class="text-xs text-yellow-300/80">分數</span>
+                    <span id="coinScoreText" class="retro-mono text-xs sm:text-sm text-yellow-300">0分</span>
+                </div>
+
+
 
                 <div class="flex items-center gap-1.5">
                     <button id="muteBtn" type="button" title="切換音效" class="arcade-btn btn-hud px-2.5 py-1 rounded-lg text-xs sm:text-sm">
@@ -407,6 +415,9 @@
                 FRAGILE: 'fragile'
             };
 
+             // ▼▼▼ 新增：星星與「錢錢掉滿地」特效系統 ▼▼▼
+           
+
             // =========================================================
             // 4. NS-SHAFT 主遊戲控制器
             // =========================================================
@@ -448,6 +459,10 @@
                     this.platforms = [];
                     this.player = null;
 
+
+                    // ▼▼▼ 新增：星星與錢錢掉滿地陣列 ▼▼▼
+                    this.coins = [];
+                    this.coinScore = 0;
                     this.buildHpSegments();
                     this.refreshBestUI();
                     this.resetWorld();
@@ -500,6 +515,13 @@
                 }
 
                 refreshFloorUI() {
+                     if (this.floor === 1) {
+                        this.coinScore = 0;
+                        this.coins = [];
+                        this.coinPopups = [];
+                        const hudScoreEl = document.getElementById('coinScoreText');
+                        if (hudScoreEl) hudScoreEl.textContent = '0分';
+                    }
                     this.floorText.textContent = this.formatFloor(this.floor);
                 }
 
@@ -546,11 +568,14 @@
 
                     // 建立初始 8 層階梯，第一層保證正下方安全鋼板
                     this.platforms = [];
+                    this.coins = []; // 每次重新開始時清空噴飛的錢錢
                     const spacing = 68;
                     for (let i = 0; i < 8; i++) {
                         const py = 175 + i * spacing;
                         if (i === 0) {
-                            this.platforms.push(this.makePlatform(LOGICAL_W / 2 - 42, py, PLAT_TYPES.NORMAL));
+                            const firstPlat = this.makePlatform(LOGICAL_W / 2 - 42, py, PLAT_TYPES.NORMAL);
+                            firstPlat.hasStar = false; // 第一層主角正下方不放星星，避免開局直接觸發
+                            this.platforms.push(firstPlat);
                         } else {
                             this.platforms.push(this.generateRandomPlatform(py));
                         }
@@ -560,13 +585,15 @@
                     this.refreshFloorUI();
                 }
 
-                makePlatform(x, y, type) {
+
+              makePlatform(x, y, type) {
                     return {
                         x,
                         y,
                         w: 84,
                         h: 14,
                         type,
+                        hasStar: (type !== PLAT_TYPES.SPIKE && Math.random() < 0.35),
                         landedOnce: false,
                         fragileActive: false,
                         fragileElapsed: 0,
@@ -575,6 +602,7 @@
                         springSquash: 0
                     };
                 }
+
 
                 generateRandomPlatform(y) {
                     const minX = WALL_W;
@@ -1203,26 +1231,21 @@
                     }
                 }
 
-                drawPlatform(ctx, plat) {
+            
+
+             drawPlatform(ctx, plat) {
                     const { x, y, w, h, type } = plat;
 
                     switch (type) {
                         case PLAT_TYPES.NORMAL: {
-                            // 經典藍灰鋼板階梯
                             ctx.fillStyle = '#1d4ed8';
                             ctx.fillRect(x, y, w, h);
                             ctx.fillStyle = '#60a5fa';
                             ctx.fillRect(x, y, w, 5);
-                            ctx.fillStyle = '#1e3a8a';
-                            ctx.fillRect(x + 5, y + 7, 3, 3);
-                            ctx.fillRect(x + w - 8, y + 7, 3, 3);
                             break;
                         }
-
                         case PLAT_TYPES.SPIKE: {
-                            // 金屬尖刺階梯
-                            const spikeH = 7;
-                            const spikeW = 10.5;
+                            const spikeH = 7, spikeW = 10.5;
                             for (let sx = x; sx < x + w - 2; sx += spikeW) {
                                 ctx.fillStyle = '#f8fafc';
                                 ctx.beginPath();
@@ -1231,9 +1254,6 @@
                                 ctx.lineTo(sx + spikeW, y);
                                 ctx.closePath();
                                 ctx.fill();
-
-                                ctx.fillStyle = '#ef4444';
-                                ctx.fillRect(sx + spikeW / 2 - 1, y - spikeH + 1, 2, 3);
                             }
                             ctx.fillStyle = '#7f1d1d';
                             ctx.fillRect(x, y, w, h);
@@ -1241,15 +1261,10 @@
                             ctx.fillRect(x, y, w, 4);
                             break;
                         }
-
                         case PLAT_TYPES.SPRING: {
-                            // 彈簧跳板階梯
-                            const squashY = plat.springSquash * 5;
-                            const topY = y + squashY;
-
+                            const squashY = plat.springSquash * 5, topY = y + squashY;
                             ctx.fillStyle = '#0369a1';
                             ctx.fillRect(x + 4, y + h - 4, w - 8, 4);
-
                             ctx.strokeStyle = '#facc15';
                             ctx.lineWidth = 2;
                             ctx.beginPath();
@@ -1259,59 +1274,27 @@
                             ctx.lineTo(x + 56, topY + 4);
                             ctx.lineTo(x + 70, y + h - 4);
                             ctx.stroke();
-
                             ctx.fillStyle = '#38bdf8';
                             ctx.fillRect(x, topY, w, 5);
-                            ctx.fillStyle = '#bae6fd';
-                            ctx.fillRect(x + 2, topY + 1, w - 4, 2);
                             break;
                         }
-
                         case PLAT_TYPES.CONVEYOR_L:
                         case PLAT_TYPES.CONVEYOR_R: {
-                            // 輸送帶階梯
-                            const isLeft = type === PLAT_TYPES.CONVEYOR_L;
                             ctx.fillStyle = '#831843';
                             ctx.fillRect(x, y, w, h);
                             ctx.strokeStyle = '#f472b6';
                             ctx.lineWidth = 2;
                             ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
-
-                            const shift = (this.elapsedTime * 48) % 16;
-                            ctx.fillStyle = '#fbcfe8';
-
-                            for (let ax = x + 10; ax < x + w - 10; ax += 16) {
-                                const drawX = isLeft ? (ax - shift + 8) : (ax + shift - 8);
-                                if (drawX > x + 6 && drawX < x + w - 6) {
-                                    ctx.beginPath();
-                                    if (isLeft) {
-                                        ctx.moveTo(drawX + 4, y + 3);
-                                        ctx.lineTo(drawX - 2, y + h / 2);
-                                        ctx.lineTo(drawX + 4, y + h - 3);
-                                    } else {
-                                        ctx.moveTo(drawX - 4, y + 3);
-                                        ctx.lineTo(drawX + 2, y + h / 2);
-                                        ctx.lineTo(drawX - 4, y + h - 3);
-                                    }
-                                    ctx.fill();
-                                }
-                            }
                             break;
                         }
-
                         case PLAT_TYPES.FRAGILE: {
-                            // 易碎翻轉階梯
-                            const prog = plat.collapseProgress;
-                            const halfW = w / 2 - 1;
-
+                            const prog = plat.collapseProgress, halfW = w / 2 - 1;
                             ctx.save();
                             ctx.translate(x + halfW, y + h / 2);
                             ctx.rotate(-prog * 0.65);
                             ctx.translate(0, prog * 14);
                             ctx.fillStyle = '#b45309';
                             ctx.fillRect(-halfW, -h / 2, halfW, h);
-                            ctx.fillStyle = '#fbbf24';
-                            ctx.fillRect(-halfW, -h / 2, halfW, 4);
                             ctx.restore();
 
                             ctx.save();
@@ -1320,120 +1303,302 @@
                             ctx.translate(0, prog * 14);
                             ctx.fillStyle = '#92400e';
                             ctx.fillRect(0, -h / 2, halfW, h);
-                            ctx.fillStyle = '#f59e0b';
-                            ctx.fillRect(0, -h / 2, halfW, 4);
                             ctx.restore();
                             break;
                         }
                     }
-                }
+                     // 1. 星星道具與「錢幣散落階梯」生成
+                                    
+                    if (plat.hasStar && !plat.broken) {
+                        const sx = x + w / 2, sy = y - 16;
+                        ctx.font = "22px Arial";
+                        ctx.textAlign = "center";
+                        ctx.fillText("⭐", sx, sy);
 
-                drawCharacter(ctx, p) {
-                    // 無敵閃爍效果
-                    if (p.invincibleTime > 0 && Math.floor(p.invincibleTime * 18) % 2 === 0) {
-                        return;
+                        if (this.player) {
+                            const px = this.player.x + 11, py = this.player.y + 12;
+                            if (Math.hypot(px - sx, py - sy) < 32) {
+                                plat.hasStar = false;
+                                // 撞到星星立刻 +20 分！
+                                this.coinScore = (this.coinScore || 0) + 20;
+                                if (!this.coinPopups) this.coinPopups = [];
+                                this.coinPopups.push({ x: sx, y: sy - 10, life: 28, text: '+20', color: '#facc15' });
+
+                                const icons = ["💰", "🪙", "💵"];
+                                if (!this.coins) this.coins = [];
+                                for (let k = 0; k < 18; k++) {
+                                    this.coins.push({
+                                        x: sx,
+                                        y: sy,
+                                        vx: (Math.random() - 0.5) * 11,
+                                        vy: -Math.random() * 8 - 3,
+                                        icon: icons[Math.floor(Math.random() * icons.length)],
+                                        grounded: false,
+                                        onPlat: null,
+                                        age: 0
+                                    });
+                                }
+                            }
+                        }
                     }
+                
 
-                    ctx.save();
-                    ctx.translate(Math.round(p.x), Math.round(p.y));
+                                       // 2. 錢幣物理落地、停在階梯上與被主角吃掉（只在第一層階梯統一更新）
+                    if (plat === this.platforms[0]) {
+                        const minWall = typeof WALL_W !== 'undefined' ? WALL_W + 10 : 20;
+                        const maxWall = typeof LOGICAL_W !== 'undefined' ? LOGICAL_W - WALL_W - 10 : 360;
 
-                    const isHurt = p.hurtFaceTime > 0;
-                    const isFalling = !p.grounded && p.vy > 60;
+                        // 更新與繪製錢幣
+                        if (this.coins && this.coins.length > 0) {
+                            for (let j = this.coins.length - 1; j >= 0; j--) {
+                                const c = this.coins[j];
 
-                    // 紅色鴨舌帽
-                    ctx.fillStyle = '#ef4444';
-                    ctx.fillRect(4, 0, 14, 5);
-                    if (p.facing === 1) {
-                        ctx.fillRect(6, 3, 15, 3);
-                    } else {
-                        ctx.fillRect(1, 3, 15, 3);
-                    }
+                                if (!c.grounded) {
+                                    // 空中拋物線移動
+                                    c.x += c.vx;
+                                    c.y += c.vy;
+                                    c.vy += 0.42;
 
-                    // 臉部
-                    ctx.fillStyle = '#fed7aa';
-                    ctx.fillRect(4, 6, 14, 9);
+                                    if (c.x < minWall) { c.x = minWall; c.vx *= -0.6; }
+                                    if (c.x > maxWall) { c.x = maxWall; c.vx *= -0.6; }
 
-                    // 表情
-                    ctx.fillStyle = '#0f172a';
-                    if (isHurt) {
-                        ctx.fillRect(6, 8, 2, 2);
-                        ctx.fillRect(8, 9, 2, 2);
-                        ctx.fillRect(14, 8, 2, 2);
-                        ctx.fillRect(12, 9, 2, 2);
-                        ctx.fillStyle = '#dc2626';
-                        ctx.fillRect(9, 12, 4, 3);
-                    } else {
-                        const eyeShift = p.facing === 1 ? 2 : 0;
-                        ctx.fillRect(6 + eyeShift, 8, 2, 3);
-                        ctx.fillRect(12 + eyeShift, 8, 2, 3);
-                        if (isFalling) {
-                            ctx.fillRect(9 + eyeShift, 12, 3, 3);
+                                    // 往下掉落時，偵測是否踩到其他階梯
+                                    if (c.vy > 0) {
+                                        for (const targetPlat of this.platforms) {
+                                            if (!targetPlat.broken &&
+                                                c.x >= targetPlat.x && c.x <= targetPlat.x + targetPlat.w &&
+                                                c.y >= targetPlat.y - 6 && c.y - c.vy <= targetPlat.y + 10) {
+                                                c.grounded = true;
+                                                c.onPlat = targetPlat;
+                                                c.vx = 0;
+                                                c.vy = 0;
+                                                c.y = targetPlat.y - 6;
+                                                break;
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    // 已停在階梯上：若該階梯碎裂或消失，錢幣會繼續往下掉
+                                    if (!c.onPlat || c.onPlat.broken || !this.platforms.includes(c.onPlat)) {
+                                        c.grounded = false;
+                                        c.onPlat = null;
+                                    } else {
+                                        c.y = c.onPlat.y - 6; // 跟著階梯一起往上移動
+                                    }
+                                }
+
+                                // 繪製錢幣
+                                ctx.font = "18px Arial";
+                                ctx.textAlign = "center";
+                                ctx.fillText(c.icon, c.x, c.y);
+
+                                // 偵測主角是否靠近把錢幣吃掉
+                                if (this.player) {
+                                    const px = this.player.x + 11, py = this.player.y + 14;
+                                    if (Math.hypot(px - c.x, py - c.y) < 26) {
+                                        if (typeof this.score === 'number') this.score += 10;
+                                        // 產生獨立的 +10 彈跳文字
+                                        if (!this.coinPopups) this.coinPopups = [];
+                                        this.coinPopups.push({
+                                            x: c.x,
+                                            y: c.y - 8,
+                                            life: 28 // 約 0.45 秒後自動消失
+                                        });
+                                        this.coins.splice(j, 1);
+                                        continue;
+                                    }
+                                }
+
+                                // 超出畫面最上方（頂部尖刺）或最下方時直接移除
+                                if (c.y < 32 || c.y > 800) {
+                                    this.coins.splice(j, 1);
+                                }
+                            }
+                        }
+
+                        // 3. 更新與繪製獨立的 +10 加分文字（原地微微上浮並淡出消失）
+                        if (this.coinPopups && this.coinPopups.length > 0) {
+                            for (let m = this.coinPopups.length - 1; m >= 0; m--) {
+                                const pop = this.coinPopups[m];
+                                pop.y -= 0.8;  // 輕微上浮
+                                pop.life--;    // 倒數計時
+                                ctx.save();
+                                ctx.globalAlpha = Math.max(0, pop.life / 28);
+                                ctx.font = 'bold 14px "Courier New", monospace';
+                                ctx.textAlign = 'center';
+                                ctx.fillStyle = '#facc15';
+                                ctx.fillText('+10', pop.x, pop.y);
+                                ctx.restore();
+
+                                if (pop.life <= 0) {
+                                    this.coinPopups.splice(m, 1);
+                                }
+                            }
                         }
                     }
 
-                    // 藍色吊帶褲
-                    ctx.fillStyle = '#3b82f6';
-                    ctx.fillRect(5, 15, 12, 8);
-                    ctx.fillStyle = '#facc15';
-                    ctx.fillRect(7, 16, 2, 2);
-                    ctx.fillRect(13, 16, 2, 2);
 
-                    // 手臂
-                    ctx.fillStyle = '#fed7aa';
-                    if (isFalling) {
-                        ctx.fillRect(1, 11, 3, 6);
-                        ctx.fillRect(18, 11, 3, 6);
-                    } else {
-                        const swing = (p.walkFrame === 1 || p.walkFrame === 3) ? -1 : 1;
-                        ctx.fillRect(2, 16 + swing, 3, 5);
-                        ctx.fillRect(17, 16 - swing, 3, 5);
-                    }
+  }
 
-                    // 雙腳
-                    ctx.fillStyle = '#1e293b';
-                    if (!p.grounded) {
-                        ctx.fillRect(5, 23, 5, 4);
-                        ctx.fillRect(12, 22, 5, 4);
-                    } else if (p.walkFrame === 1) {
-                        ctx.fillRect(4, 23, 5, 5);
-                        ctx.fillRect(13, 22, 5, 4);
-                    } else if (p.walkFrame === 3) {
-                        ctx.fillRect(5, 22, 5, 4);
-                        ctx.fillRect(12, 23, 5, 5);
-                    } else {
-                        ctx.fillRect(5, 23, 5, 5);
-                        ctx.fillRect(12, 23, 5, 5);
-                    }
-
+                drawCharacter(ctx, p) {
+                    if (p.invincibleTime > 0 && Math.floor(p.invincibleTime * 18) % 2 === 0) return;
+                    ctx.save();
+                    ctx.translate(Math.round(p.x), Math.round(p.y));
+                    ctx.fillStyle = '#ef4444'; ctx.fillRect(4, 0, 14, 5);
+                    ctx.fillRect(p.facing === 1 ? 6 : 1, 3, 15, 3);
+                    ctx.fillStyle = '#fed7aa'; ctx.fillRect(4, 6, 14, 9);
+                    ctx.fillStyle = '#0f172a';
+                    const eyeShift = p.facing === 1 ? 2 : 0;
+                    ctx.fillRect(6 + eyeShift, 8, 2, 3); ctx.fillRect(12 + eyeShift, 8, 2, 3);
+                    ctx.fillStyle = '#3b82f6'; ctx.fillRect(5, 15, 12, 8);
+                    ctx.fillStyle = '#facc15'; ctx.fillRect(7, 16, 2, 2); ctx.fillRect(13, 16, 2, 2);
+                    ctx.fillStyle = '#fed7aa'; ctx.fillRect(1, 13, 3, 6); ctx.fillRect(18, 13, 3, 6);
+                    ctx.fillStyle = '#1e293b'; ctx.fillRect(5, 23, 5, 5); ctx.fillRect(12, 23, 5, 5);
                     ctx.restore();
                 }
 
-                drawParticlesAndText(ctx) {
-                    for (const pt of this.particles) {
-                        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
-                        ctx.fillStyle = pt.color;
-                        ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
-                    }
-                    ctx.globalAlpha = 1;
+            
 
-                    ctx.font = 'bold 13px "Courier New", Courier, monospace';
-                    ctx.textAlign = 'center';
-                    for (const fl of this.floatingLabels) {
-                        ctx.globalAlpha = Math.min(1, fl.life * 1.5);
-                        ctx.fillStyle = '#000000';
-                        ctx.fillText(fl.text, fl.x + 1, fl.y + 1);
-                        ctx.fillStyle = fl.color;
-                        ctx.fillText(fl.text, fl.x, fl.y);
+                drawParticlesAndText(ctx) {
+                    if (typeof this.coinScore !== 'number') this.coinScore = 0;
+                    const minWall = typeof WALL_W !== 'undefined' ? WALL_W + 10 : 20;
+                    const maxWall = typeof LOGICAL_W !== 'undefined' ? LOGICAL_W - WALL_W - 10 : 360;
+
+
+                    // 1. 更新與繪製散落在其他樓層的錢幣
+                    if (this.coins && this.coins.length > 0) {
+                        for (let j = this.coins.length - 1; j >= 0; j--) {
+                            const c = this.coins[j];
+                            if (typeof c.age !== 'number') c.age = 0;
+                            c.age++;
+
+                            if (!c.grounded) {
+                                c.x += c.vx;
+                                c.y += c.vy;
+                                c.vy += 0.42;
+                                if (c.x < minWall) { c.x = minWall; c.vx *= -0.6; }
+                                if (c.x > maxWall) { c.x = maxWall; c.vx *= -0.6; }
+
+                                if (c.vy > 0) {
+                                    for (const targetPlat of this.platforms) {
+                                        if (!targetPlat.broken &&
+                                            c.x >= targetPlat.x && c.x <= targetPlat.x + targetPlat.w &&
+                                            c.y >= targetPlat.y - 6 && c.y - c.vy <= targetPlat.y + 10) {
+                                            c.grounded = true;
+                                            c.onPlat = targetPlat;
+                                            c.vx = 0;
+                                            c.vy = 0;
+                                            c.y = targetPlat.y - 6;
+                                            break;
+                                        }
+                                    }
+                                }
+                            } else {
+                                if (!c.onPlat || c.onPlat.broken || !this.platforms.includes(c.onPlat)) {
+                                    c.grounded = false;
+                                    c.onPlat = null;
+                                } else {
+                                    c.y = c.onPlat.y - 6;
+                                }
+                            }
+
+                            // ▼▼▼ 依不同圖示給予對應分數：💵+10、💰+5、🪙+1 ▼▼▼
+                            if (c.grounded && this.player) {
+                                const px = this.player.x + 11, py = this.player.y + 14;
+                                if (Math.hypot(px - c.x, py - c.y) < 28) {
+                                    let pts = 1;
+                                    let popColor = '#86efac'; // 🪙 淺綠色
+                                    if (c.icon === '💵') {
+                                        pts = 10;
+                                        popColor = '#34d399'; // 💵 翡翠綠
+                                    } else if (c.icon === '💰') {
+                                        pts = 5;
+                                        popColor = '#fb923c'; // 💰 琥珀橘
+                                    }
+
+                                    this.coinScore += pts;
+                                    if (!this.coinPopups) this.coinPopups = [];
+                                    this.coinPopups.push({
+                                        x: c.x,
+                                        y: c.y - 8,
+                                        life: 25,
+                                        text: '+' + pts,
+                                        color: popColor
+                                    });
+                                    this.coins.splice(j, 1);
+                                    continue;
+                                }
+                            }
+                            if (c.y < 32 || c.y > 750) {
+                                this.coins.splice(j, 1);
+                                continue;
+                            }
+
+                            ctx.font = "18px Arial";
+                            ctx.textAlign = "center";
+                            ctx.fillText(c.icon, c.x, c.y);
+                        }
                     }
-                    ctx.globalAlpha = 1;
+
+                    // 2. 更新與繪製彈出加分文字
+                    if (this.coinPopups && this.coinPopups.length > 0) {
+                        for (let m = this.coinPopups.length - 1; m >= 0; m--) {
+                            const pop = this.coinPopups[m];
+                            pop.y -= 0.9;
+                            pop.life--;
+                            if (pop.life <= 0) {
+                                this.coinPopups.splice(m, 1);
+                                continue;
+                            }
+                            ctx.save();
+                            ctx.globalAlpha = pop.life / 25;
+                            ctx.font = 'bold 14px "Courier New", monospace';
+                            ctx.textAlign = 'center';
+                            ctx.fillStyle = pop.color || '#facc15';
+                            ctx.fillText(pop.text || '+10', pop.x, pop.y);
+                            ctx.restore();
+                        }
+                    }
+
+                    // 3. 即時更新頂部 HUD 狀態列的「分數」
+                    const hudScoreEl = document.getElementById('coinScoreText');
+                    if (hudScoreEl) {
+                        hudScoreEl.textContent = this.coinScore + '分';
+                    }
+
+                    // 4. 遊戲結束時，自動在結算視窗顯示「本次金幣得分」
+                    const allLabels = Array.from(document.querySelectorAll('span, div'));
+                    const targetLabel = allLabels.find(el => el.textContent.trim() === '歷史最高紀錄' && el.offsetParent !== null);
+                    if (targetLabel && targetLabel.parentElement) {
+                        let scoreRow = document.getElementById('finalCoinScoreRow');
+                        if (!scoreRow) {
+                            scoreRow = targetLabel.parentElement.cloneNode(true);
+                            scoreRow.id = 'finalCoinScoreRow';
+                            scoreRow.children[0].textContent = '本次金幣得分';
+                            scoreRow.children[1].id = 'finalCoinScoreVal';
+                            targetLabel.parentElement.after(scoreRow);
+                        }
+                        const valEl = document.getElementById('finalCoinScoreVal');
+                        if (valEl) valEl.textContent = this.coinScore + ' 分';
+                    }
+
+                    if (this.floatingLabels) {
+                        for (const lbl of this.floatingLabels) {
+                            ctx.save();
+                            ctx.globalAlpha = Math.max(0, lbl.life / (lbl.maxLife || 1));
+                            ctx.font = 'bold 13px "Courier New", monospace';
+                            ctx.textAlign = 'center';
+                            ctx.fillStyle = lbl.color || '#facc15';
+                            ctx.fillText(lbl.text, lbl.x, lbl.y);
+                            ctx.restore();
+                        }
+                    }
                 }
             }
 
-            // 確保 DOM 準備就緒後立即啟動遊戲引擎
             function boot() {
                 window.nsShaftGame = new NsShaftEngine();
             }
-
             if (document.readyState === 'loading') {
                 document.addEventListener('DOMContentLoaded', boot);
             } else {
